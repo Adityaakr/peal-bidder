@@ -178,11 +178,13 @@ async function run(): Promise<void> {
       await client.call({ account: ownerEvm, to: c.to, data: c.data });
       return "would succeed";
     } catch (err) {
-      const data = /"?(0x[0-9a-f]{8,})"?/i.exec(JSON.stringify((err as { walk?: (f: (e: unknown) => boolean) => unknown }).walk?.((e) => typeof (e as { data?: unknown }).data === "string") ?? {}))?.[1] as Hex | undefined;
+let e: unknown = err;
+      while (e && typeof (e as { data?: unknown }).data !== "string") e = (e as { cause?: unknown }).cause;
+      const data = (e as { data?: Hex } | undefined)?.data;
       try {
         if (data) {
-          const e = decodeErrorResult({ abi: bidderVaultAbi, data });
-          return `${e.errorName}(${(e.args ?? []).join(", ")})`;
+          const r = decodeErrorResult({ abi: bidderVaultAbi, data });
+          return `${r.errorName}(${(r.args ?? []).join(", ")})`;
         }
       } catch {
         // not one of the vault's errors
