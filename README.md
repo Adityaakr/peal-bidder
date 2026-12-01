@@ -4,6 +4,8 @@
 
 **Try it live: [peal-bidder.vercel.app/#/try](https://peal-bidder.vercel.app/#/try)** (make a guest account in the browser; no install, no wallet, no funds). The site: [peal-bidder.vercel.app](https://peal-bidder.vercel.app).
 
+[Watch the demo video](https://drive.google.com/file/d/1Y6kKXoW4PvUFMe2C3Of1fmr8eQx6tIlv/view?usp=sharing)
+
 Entry in the **Post-Quantum AI Agents** category of QoreChain's *Build Before Q-Day* developer fest, on the `qorechain-diana` testnet. One of three linked entries: [Peal Sealed Auction](https://github.com/Adityaakr/peal-sealed-auction) is the venue, [Peal Tender](https://github.com/Adityaakr/peal-tender) the treasury that runs buybacks through it, and this repository the participant. Licence Apache-2.0.
 
 ## Why post-quantum matters for an agent
