@@ -26,8 +26,12 @@ export type ExecuteEvm = ReturnType<typeof MsgExecuteEVM.fromPartial>;
 /** The kit's native fee rate: 150,000 uqor for 1,000,000 gas. */
 export const UQOR_PER_GAS_NUM = 15n;
 export const UQOR_PER_GAS_DEN = 100n;
-/** Gas the outer transaction needs on top of the calls' own limits (hybrid signature checks, transaction bytes). */
-export const RELAY_OVERHEAD_GAS = 400_000n;
+/**
+ * Gas the outer transaction needs on top of the calls' own limits (hybrid signature checks, transaction bytes).
+ * A direct commit used 1.06M to 1.08M against a limit of 800k + 400k; one through the vault passed 1.2M and ran
+ * out of gas (A67845F1…DFE67, 24 November 2026), so the overhead is 700k.
+ */
+export const RELAY_OVERHEAD_GAS = 700_000n;
 export const MIN_RELAY_GAS = 1_000_000n;
 
 /** Outer gas and fee for relaying `msgs`: the calls' own limits plus overhead (chain v3.2.3 refuses a transaction that provisions less than the call). */
@@ -51,10 +55,25 @@ export function sizedRelay(relayer: UnifiedAccount): Broadcaster {
       const res = (await broadcast(relayer, msgs, "hybrid", relayFee(msgs))) as unknown as Parameters<typeof decodeAuthenticatorExecutions>[0] & { transactionHash: string };
       return { txHash: res.transactionHash, delivered: true, results: decodeAuthenticatorExecutions(res, msgs) };
     } catch (e) {
+      const failed = chainFailure(e);
+      if (failed) return { txHash: failed.txHash, delivered: false, results: [], error: failed.error };
       const message = (e as Error).message;
       return { txHash: /transaction ([0-9A-F]{64})/.exec(message)?.[1] ?? "", delivered: false, results: [], error: message };
     }
   };
+}
+
+/**
+ * The SDK's error for a transaction the chain answered with a code (out of gas, an expired linked key): nothing
+ * executed, which is final. Not for "already in the mempool" (19) or a sequence mismatch (32), where an earlier
+ * copy of the same transaction may still execute.
+ */
+export function chainFailure(e: unknown): { txHash: string; error: string } | undefined {
+  const x = e as { code?: unknown; codespace?: unknown; txHash?: unknown; rawLog?: unknown };
+  if (typeof x?.code !== "number" || x.code === 0 || typeof x.codespace !== "string" || typeof x.rawLog !== "string") return undefined;
+  if (typeof x.txHash !== "string" || !/^[0-9A-F]{64}$/i.test(x.txHash)) return undefined;
+  if (x.codespace === "sdk" && (x.code === 19 || x.code === 32)) return undefined;
+  return { txHash: x.txHash.toUpperCase(), error: `transaction ${x.txHash.toUpperCase()} failed with code ${x.code} (${x.codespace}): ${x.rawLog}` };
 }
 
 export interface RelayPolicy {

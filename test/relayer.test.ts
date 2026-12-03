@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deriveUnifiedAccount, evmAuthSignBytes, evmAuthSignBytesV2, executeEvmMsg, generateMnemonic, qorechainTypes, type EncodeObject } from "@qorechain/sdk";
 import { hexToBytes, recoverMessageAddress, type Hex } from "viem";
-import { RELAY_OVERHEAD_GAS, Relayer, relayFee, checkRelayable, decodeExecuteEvm, decodeExecuteEvmWire, encodeExecuteEvmWire, type Broadcaster, type RelayOutcome, type RelayPolicy } from "../relayer/relayer.ts";
+import { RELAY_OVERHEAD_GAS, Relayer, chainFailure, relayFee, checkRelayable, decodeExecuteEvm, decodeExecuteEvmWire, encodeExecuteEvmWire, type Broadcaster, type RelayOutcome, type RelayPolicy } from "../relayer/relayer.ts";
 import { SmartAccountExecutor, type BidEncoder } from "../agent/smart-account-executor.ts";
 import { kitOutcome } from "./relay-outcome.ts";
 import { TESTNET_CHAIN_ID } from "../common/network.ts";
@@ -70,6 +70,12 @@ function delivered(success: boolean, extra: { reason?: string } = {}) {
           },
         ],
   };
+}
+
+async function msgWithGas(gas: bigint) {
+  const { ex } = executor();
+  const m = decodeExecuteEvm(await ex.build(DECISION, sampleMandate(owner, newAgent())));
+  return executeEvmMsg({ relayer: m.relayer, account: m.account, scheme: "secp256k1", pubkey: m.pubkey, signature: m.signature, to: m.to, value: m.value, data: m.data, gasLimit: gas, nonce: BigInt(m.nonce.toString()) });
 }
 
 describe("agent signing", () => {
@@ -202,15 +208,12 @@ describe("executor outcomes", () => {
 });
 
 describe("relay fee and nonce check", () => {
-  async function msgWithGas(gas: bigint) {
-    const { ex } = executor();
-    const m = decodeExecuteEvm(await ex.build(DECISION, sampleMandate(owner, newAgent())));
-    return executeEvmMsg({ relayer: m.relayer, account: m.account, scheme: "secp256k1", pubkey: m.pubkey, signature: m.signature, to: m.to, value: m.value, data: m.data, gasLimit: gas, nonce: BigInt(m.nonce.toString()) });
-  }
 
   it("provisions the call's own gas plus overhead, at the kit's rate (150,000 uqor per 1,000,000 gas)", async () => {
     expect(relayFee([await msgWithGas(800_000n)])).toEqual({ amount: [{ denom: "uqor", amount: String(((800_000n + RELAY_OVERHEAD_GAS) * 15n) / 100n) }], gas: String(800_000n + RELAY_OVERHEAD_GAS) });
     expect(relayFee([await msgWithGas(28_000n)])).toEqual({ amount: [{ denom: "uqor", amount: "150000" }], gas: "1000000" });
+    // A vault bid used more than 1.2M on the testnet.
+    expect(BigInt(relayFee([await msgWithGas(800_000n)]).gas)).toBe(1_500_000n);
   });
 
   it("refuses a stale or replayed nonce before paying for a broadcast", async () => {
@@ -222,5 +225,27 @@ describe("relay fee and nonce check", () => {
     const current = new Relayer(policy, send, async () => 7n);
     expect(await current.relay(await msgWithGas(900_000n))).toMatchObject({ status: "landed" });
     expect(calls).toBe(1);
+  });
+});
+
+describe("a transaction the chain answered with a code", () => {
+  const hash = "A67845F1BB4A289801445B04CFA8526BE76EC55DA0364CF53DA3E4D7AD2DFE67";
+  const err = (over: object = {}) => Object.assign(new Error("out of gas"), { code: 11, codespace: "sdk", txHash: hash, rawLog: "out of gas in location: ReadPerByte", ...over });
+
+  it("is a refusal with its hash, not an unknown outcome", async () => {
+    const f = chainFailure(err());
+    expect(f).toEqual({ txHash: hash, error: `transaction ${hash} failed with code 11 (sdk): out of gas in location: ReadPerByte` });
+    const r = new Relayer(policy, async () => ({ txHash: f!.txHash, delivered: false, results: [], error: f!.error }));
+    expect(await r.relay(await msgWithGas(800_000n))).toMatchObject({ status: "refused", txHash: hash });
+  });
+
+  it("stays unknown when an earlier copy may still execute, or the error is not the chain's", () => {
+    expect(chainFailure(err({ code: 19 }))).toBeUndefined();
+    expect(chainFailure(err({ code: 32 }))).toBeUndefined();
+    expect(chainFailure(err({ code: 19, codespace: "abstractaccount" }))).toBeDefined();
+    expect(chainFailure(err({ code: "ETIMEDOUT" }))).toBeUndefined();
+    expect(chainFailure(err({ txHash: "" }))).toBeUndefined();
+    expect(chainFailure(new Error("fetch failed"))).toBeUndefined();
+    expect(chainFailure(undefined)).toBeUndefined();
   });
 });
