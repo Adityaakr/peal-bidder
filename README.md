@@ -2,7 +2,7 @@
 
 **An AI agent that spends inside lines it cannot cross.** Peal Bidder bids in Peal sealed auctions for its owner. Claude Opus 5.5 plans each bid, but the agent acts only on a mandate its owner signed with a post-quantum key (ML-DSA-87) and sealed to it (ML-KEM-1024), and QoreChain itself refuses any bid outside the owner's spending rule.
 
-**Try it live: [peal-bidder.vercel.app/#/try](https://peal-bidder.vercel.app/#/try)** (make a guest account in the browser; no install, no wallet, no funds). The site: [peal-bidder.vercel.app](https://peal-bidder.vercel.app).
+**Try it live: [peal-bidder.08quant.workers.dev/#/try](https://peal-bidder.08quant.workers.dev/#/try)** (make a guest account in the browser; no install, no wallet, no funds). The site: [peal-bidder.08quant.workers.dev](https://peal-bidder.08quant.workers.dev).
 
 [Watch the demo video](https://drive.google.com/file/d/1Y6kKXoW4PvUFMe2C3Of1fmr8eQx6tIlv/view?usp=sharing)
 
@@ -21,7 +21,7 @@ So a thief with the agent's key, or a quantum attacker with any of the classical
 
 ## Try it
 
-On the hosted site: [peal-bidder.vercel.app](https://peal-bidder.vercel.app). To run it yourself you need Node 22 and pnpm 10; no key, no funds, no account.
+On the hosted site: [peal-bidder.08quant.workers.dev](https://peal-bidder.08quant.workers.dev). To run it yourself you need Node 22 and pnpm 10; no key, no funds, no account.
 
 ```sh
 git clone https://github.com/Adityaakr/peal-bidder && cd peal-bidder
@@ -122,7 +122,7 @@ Layers, from the outside in:
 | `apps/web/` | The web app: landing page, the live agent (its published receipts, verified in the browser, and its transactions, owner key and spending rule read from the chain), and a playground where a visitor's own agent runs; wallet drawer with a guest account, QoreX (through QoreChain's QoreX integrations kit, `@qorechain/qorex-types`) and MetaMask |
 | `scripts/publish-receipts.ts` | `pnpm web:receipts`: checks the live agent's receipts log and copies it, with the receipt key's public half, into `apps/web/public/live/` |
 | `scripts/web-smoke.ts` | `pnpm web:smoke`: the landing page and the guest-agent flow in headless Chromium |
-| `vercel.json` | Vercel build, the REST and RPC rewrites, and the security headers |
+| `wrangler.jsonc`, `cf/worker.ts` | Cloudflare hosting: static files, the REST and RPC proxy, and (with `apps/web/public/_headers`) the security headers; `vercel.json` keeps the old Vercel setup, Git deploys off |
 | `contracts/` | `BidderVault.sol`, the contract that can hold the budget (**not audited, not yet used on the testnet**; [docs/vault.md](docs/vault.md)), and its Foundry tests against a pinned, unmodified copy of Peal Sealed Auction's contracts |
 | `agent/vault.ts`, `owner-cli/vault.ts`, `scripts/demo-vault.ts` | Bidding through the vault (`--vault 0x…`), the owner's `vault` commands and their ML-DSA-87 signatures, and the vault's testnet scenes |
 | `test/` | 290 offline tests, and 3 live planner checks that run only with `PEAL_BIDDER_LIVE=1` (Vitest and fast-check); see below |
@@ -193,14 +193,9 @@ Three pages:
 
 The owner's OpenRouter key never reaches the site: the public planner is the rule-based one, and there is no server-side planner endpoint. When no Peal auction is taking bids, the playground rehearses on the last demo auction (read from the chain, treated as open). Visitors fund their guest account themselves, from the QoreChain faucet or QoreX.
 
-**Hosting on Vercel.** The site is hosted at [peal-bidder.vercel.app](https://peal-bidder.vercel.app). `vercel.json` sets everything: `pnpm install --frozen-lockfile`, `pnpm web:build`, output `apps/web/dist`, the rewrites of `/api/qore/rest` and `/api/qore/rpc` to the public testnet endpoints (which send no CORS headers), and the security headers, including a Content-Security-Policy. No environment variable is needed, and none should be added: the site holds no key. To host your own copy:
+**Hosting on Cloudflare.** The site is hosted on Cloudflare Workers (free plan) at [peal-bidder.08quant.workers.dev](https://peal-bidder.08quant.workers.dev); it moved there from Vercel, whose account is paused. `wrangler.jsonc` serves `apps/web/dist`, `cf/worker.ts` forwards `/api/qore/rest` and `/api/qore/rpc` to the public testnet endpoints (which send no CORS headers), and `apps/web/public/_headers` sets the security headers, including a Content-Security-Policy. No environment variable is needed, and none should be added: the site holds no key. `pnpm deploy:cf` builds and deploys; `WEB_URL=<url> pnpm web:smoke` checks a hosted copy. See [docs/deploy.md](docs/deploy.md).
 
-1. On vercel.com: **Add New → Project → Import Git Repository**, and pick `Adityaakr/peal-bidder` (if it is not listed, give Vercel's GitHub app access to the repository).
-2. Project name `peal-bidder`; Framework Preset **Other**; Root Directory `./`. Leave the build, output and install overrides off, so `vercel.json` applies.
-3. No environment variables. **Deploy.** Each push to `main` deploys again.
-4. Check it: the landing page's console says "42 receipts · ML-DSA-87 verified in this browser"; `#/agent` reads the owner's spending rule (through the REST rewrite); `#/try` loads the auction card and seals a bid to the committee.
-
-The production build was checked on 21 November from a clean clone with an empty package store, and served under `vercel.json`'s rewrites and headers.
+`vercel.json` is kept (same build, rewrites and headers) with Git deployments switched off, so pushes no longer build on Vercel.
 
 ## Tests
 
