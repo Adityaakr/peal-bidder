@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 /**
  * QoreChain's REST API and CometBFT RPC send no CORS headers, so the app reaches
  * them through same-origin paths. Locally this dev server forwards them; hosted,
- * vercel.json's rewrites do the same. Both only ever forward to these two public
+ * cf/worker.ts (Cloudflare) does the same. Both only ever forward to these two public
  * testnet endpoints. (Same arrangement as Peal Tender's dashboard.)
  */
 const proxy = {

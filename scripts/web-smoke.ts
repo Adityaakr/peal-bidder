@@ -12,7 +12,7 @@
  *  6. no page is wider than the window at 390, 768 and 1280 px, and no page error.
  *
  * Reads the public testnet (auctions, committee keys); sends nothing and needs no
- * funds. Browser: PW_CHROMIUM (an executable path), Playwright's own, or any
+ * funds. WEB_URL=<url> checks a hosted copy instead of a dev server. Browser: PW_CHROMIUM (an executable path), Playwright's own, or any
  * installed Playwright headless shell. Screenshots go to SHOTS_DIR when it is set.
  */
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -64,9 +64,11 @@ async function shot(page: Page, name: string): Promise<void> {
   if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
 }
 
-const vite = await createServer({ configFile: join(ROOT, "apps", "web", "vite.config.ts"), server: { port: 0, strictPort: false }, logLevel: "error" });
-await vite.listen();
-const base = vite.resolvedUrls!.local[0]!.replace(/\/$/, "");
+// WEB_URL drives a hosted copy (e.g. the Cloudflare Worker) instead of a local dev server.
+const hosted = process.env.WEB_URL?.trim().replace(/\/$/, "") || undefined;
+const vite = hosted ? undefined : await createServer({ configFile: join(ROOT, "apps", "web", "vite.config.ts"), server: { port: 0, strictPort: false }, logLevel: "error" });
+await vite?.listen();
+const base = hosted ?? vite!.resolvedUrls!.local[0]!.replace(/\/$/, "");
 const exe = findChromium();
 const browser = await chromium.launch({ headless: true, ...(exe ? { executablePath: exe } : {}) });
 let failed = false;
@@ -74,6 +76,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(`console: ${m.text()}`);
+  });
 
   // 1. landing
   await page.goto(`${base}/`);
@@ -152,7 +157,7 @@ try {
   console.error(`FAIL ${(e as Error).message}`);
 } finally {
   await browser.close();
-  await vite.close();
+  await vite?.close();
 }
 console.log(failed ? "web smoke: FAILED" : `web smoke: ${steps.length} checks passed`);
 process.exit(failed ? 1 : 0);

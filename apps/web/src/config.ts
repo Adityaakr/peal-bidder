@@ -4,7 +4,7 @@
  * The EVM RPC allows browser calls from any origin (qore-pq-kit spike S4); the
  * REST API and the CometBFT RPC send no CORS headers, so the app reaches them
  * through same-origin paths that the host forwards: Vite's dev server locally
- * (`apps/web/vite.config.ts`) and Vercel rewrites when hosted (`vercel.json`).
+ * (`apps/web/vite.config.ts`) and the Cloudflare Worker when hosted (`cf/worker.ts`).
  * Both forward only to these two public testnet endpoints and hold no keys.
  */
 import type { Address } from "viem";
