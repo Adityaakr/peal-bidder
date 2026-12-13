@@ -29,7 +29,8 @@
     "record:mcp-audit": "tsx scripts/record-mcp-audit.ts",
     "cbom": "tsx scripts/cbom.ts",
     "vault:artifact": "tsx scripts/vault-artifact.ts",
-    "demo:vault": "tsx scripts/demo-vault.ts"
+    "demo:vault": "tsx scripts/demo-vault.ts",
+    "deploy:cf": "pnpm web:build && pnpm dlx wrangler@4.173.1 deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
