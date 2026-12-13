@@ -14,6 +14,7 @@ Redeploy (needs `wrangler login` to the Cloudflare account):
 ```sh
 pnpm install --frozen-lockfile
 pnpm deploy:cf            # pnpm web:build, then wrangler deploy
+pnpm exec playwright-core install --only-shell chromium   # once, for the smoke check
 WEB_URL=https://peal-bidder.08quant.workers.dev pnpm web:smoke   # check the live site
 ```
 

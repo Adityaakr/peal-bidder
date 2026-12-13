@@ -65,7 +65,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 // WEB_URL drives a hosted copy (e.g. the Cloudflare Worker) instead of a local dev server.
-const hosted = process.env.WEB_URL?.trim().replace(/\/$/, "");
+const hosted = process.env.WEB_URL?.trim().replace(/\/$/, "") || undefined;
 const vite = hosted ? undefined : await createServer({ configFile: join(ROOT, "apps", "web", "vite.config.ts"), server: { port: 0, strictPort: false }, logLevel: "error" });
 await vite?.listen();
 const base = hosted ?? vite!.resolvedUrls!.local[0]!.replace(/\/$/, "");

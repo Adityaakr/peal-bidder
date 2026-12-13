@@ -19,7 +19,10 @@ export default {
     for (const [prefix, origin] of UPSTREAMS) {
       if (url.pathname === prefix || url.pathname.startsWith(`${prefix}/`)) {
         const rest = url.pathname.slice(prefix.length) || "/";
-        const target = new URL(rest + url.search, origin);
+        // Set the path on a fixed origin: a suffix such as "//other.host/" must not become the host.
+        const target = new URL(origin);
+        target.pathname = rest;
+        target.search = url.search;
         const headers = new Headers(request.headers);
         headers.delete("cookie");
         const upstream = await fetch(target, {
